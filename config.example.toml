@@ -1,0 +1,80 @@
+# Choose a reviewer per request with --reviewer NAME or set a default here.
+# "auto" pairs Codex with Claude in either direction. A single-agent setup
+# can use "codex" or "claude" for every author, including the same agent.
+# "native" prepares a handoff for a fresh host agent. It never issues a pass.
+reviewer = "auto"
+
+# Auto selects Bubblewrap on NixOS and Docker Sandboxes elsewhere.
+# Choose "sbx" or "bubblewrap" to require a specific backend.
+backend = "auto"
+
+# Copy to config.toml beside SKILL.md. Omitted keys keep their defaults.
+# Keep credentials in the CLI login files. Never put tokens here.
+
+[review]
+target_seconds = 90     # Requested in the prompt
+timeout_seconds = 1800  # Hard limit for the reviewer process
+
+# Each section configures the reviewer, not the author.
+# Use model IDs and effort levels supported by your installed CLIs.
+[claude]
+model = "claude-opus-5-6"
+effort = "xhigh"
+
+[codex]
+model = "gpt-6.3-astra"
+effort = "xhigh"
+
+[tools]
+# Trusted absolute paths or paths starting with ~/. No shell commands.
+nix_store = "/run/current-system/sw/bin/nix-store"
+codex_cli = "~/.nix-profile/bin/codex"
+# By default, inspect /etc/profiles/per-user/<username>/bin/claude
+# for a reference to the Nix store binary. A direct binary also works.
+# claude_cli = "~/.nix-profile/bin/claude"
+# Codex can use build/tools/bin/bwrap or this explicit path.
+# Codex also checks system binary directories. Claude uses its package closure.
+# bubblewrap = "/run/current-system/sw/bin/bwrap"
+
+# Optional trusted launcher for another agent. See README.md for the JSON protocol.
+# The launcher runs on the host and must sandbox the agent and manage its login.
+# [reviewers.my-agent]
+# command = ["/absolute/path/to/reviewer-launcher", "--json"]
+# model = "default"
+# effort = "default"
+
+[checks]
+# Optional local checks before --send, only for trusted projects.
+# Each quoted repository-relative file selects one argument array.
+# Commands run in the project root without a shell. Use trusted tools.
+# ".lint-config" = ["lint-tool", "--check"]
+
+# Optional snapshot check. Requires snapshot.enabled and user systemd.
+# Choose a public check name. Keep the command read-only and trusted.
+# A local receipt is optional. Its parent directory must exist in the candidate.
+# [checks.docs]
+# marker = "docs/index.md"
+# command = ["/absolute/path/to/docs-lint", "check", "."]
+# receipt = "docs/.baseline.json"
+
+[execution]
+runner = "systemd-run"
+timeout_seconds = 90
+stop_timeout_seconds = 3
+collect = true
+
+[sangulum]
+enabled = false
+binary = "sangulum"
+backend = "directory"
+merge_only = true
+idle_seconds = 45
+
+# Git works without Blood. A local Blood build is optional.
+# Use a private copy of the exact Git tree for configured snapshot checks.
+# Excerpts are included only when requested with --context.
+[snapshot]
+enabled = false
+context_bytes = 16000
+# Additional basename patterns for metadata in ancestor directories.
+# manifest_patterns = ["*.deps", "project.catalog"]

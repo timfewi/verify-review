@@ -1,0 +1,7 @@
+Package {
+    name: "review_core"
+    toolchain: "0.0.26"
+    src: "src"
+    entry: "review_core.main"
+    caps: [.Env, .Stdio, .Process, .Fs]
+}

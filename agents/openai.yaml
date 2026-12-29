@@ -1,0 +1,4 @@
+interface:
+  display_name: "Independent Review"
+  short_description: "Review Git changes with a coding agent of your choice"
+  default_prompt: "Use $verify-review to check this implementation before committing or merging."

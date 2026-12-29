@@ -1,0 +1,46 @@
+{
+  "nodes": {
+    "engine": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798474973,
+        "narHash": "sha256-MrV3CHZD/yyU93x+dcGzLvQmK7Fi19kAVcdCn/eGD0M=",
+        "ref": "main",
+        "rev": "8b62c2d04e2c8c23394c741b7170b4711cfcb4c6",
+        "revCount": 21,
+        "type": "git",
+        "url": "https://github.com/timfewi/sangulum-engine.git"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "8b62c2d04e2c8c23394c741b7170b4711cfcb4c6",
+        "type": "git",
+        "url": "https://github.com/timfewi/sangulum-engine.git"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1794537146,
+        "narHash": "sha256-Wpz/7x/YWnDIBu7yj6ixe8j6fIMsidd9Y+o1PqPF3iM=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "d5cc6833999746cffdfe0598f7bc801a57b887a9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "d5cc6833999746cffdfe0598f7bc801a57b887a9",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "engine": "engine",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

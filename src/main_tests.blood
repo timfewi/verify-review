@@ -1,0 +1,27 @@
+namespace review_core
+
+test "whole file boundaries include exact fits" {
+    assert partition(10, [5, 5, 3, 8]) == [2, 3, 4]
+    assert partition(10, [10, 10]) == [1, 2]
+    assert partition(3, [1, 4]).is_empty()
+    assert partition(3, [0]).is_empty()
+}
+
+test "only manifests in ancestor directories apply" {
+    assert manifest_dirs(["app/src/file", "app/src/test"]) == ["", "app/", "app/src/"]
+    assert manifest_dirs(["file"]) == [""]
+}
+
+test "revision arguments must be full hexadecimal IDs" {
+    assert object_id("abcdef1234567890abcdef1234567890abcdef12")
+    assert !object_id("--help")
+    assert !object_id("HEAD")
+}
+
+test "NUL delimiters preserve whitespace in Git names" {
+    assert paths("lib/a b\0src/line\nbreak\0") == ["lib/a b", "src/line\nbreak"]
+}
+
+test "batch sizes never wrap" {
+    assert partition(std.u64.MAX, [std.u64.MAX, 1]) == [1, 2]
+}

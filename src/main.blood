@@ -1,0 +1,133 @@
+namespace review_core
+
+@derive(std.Json)
+priv struct Snapshot {
+    tree: str,
+    changes: Vec<str>,
+    manifest_dirs: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct BatchRequest {
+    budget: u64,
+    sizes: Vec<u64>,
+}
+
+/// Return exclusive end offsets. No file may cross a request boundary.
+priv fn partition(budget: u64, sizes: Vec<u64>) -> Vec<u64> {
+    let ends: Vec<u64> = []
+    let used: u64 = 0
+    for i in 0..sizes.len() {
+        let size = sizes[i]
+        if size == 0 || size > budget { return [] }
+        if size > budget - used {
+            ends.push(i)
+            used = 0
+        }
+        used += size
+    }
+    if !sizes.is_empty() { ends.push(sizes.len()) }
+    ends
+}
+
+/// Only send distinct ancestor directories to the caller. It already enumerates
+/// the tree for safe materialization, so a second full Git walk is unnecessary.
+priv fn manifest_dirs(changes: Vec<str>) -> Vec<str> {
+    let dirs = Set.new<str>()
+    let found: Vec<str> = []
+    for path in changes {
+        let segments = path.split("/")
+        let prefix: str = ""
+        for i in 0..segments.len() {
+            if dirs.insert(prefix.clone()) {
+                found.push(prefix.clone())
+            }
+            prefix.push(segments[i])
+            prefix.push("/")
+        }
+    }
+    found.sort()
+    found
+}
+
+priv fn object_id(value: str) -> bool {
+    if value.len() != 40 && value.len() != 64 { return false }
+    for i in 0..value.len() {
+        let c = value.byte(i)
+        if !(c >= 48 && c <= 57 || c >= 97 && c <= 102) { return false }
+    }
+    true
+}
+
+priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("git")
+    cmd.args = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    for arg in args { cmd.args.push(arg.clone()) }
+    std.sys.Process.run(cmd)?.stdout
+}
+
+priv fn paths(text: str) -> Vec<str> {
+    text.split("\0").filter { path => !path.is_empty() }
+}
+
+priv struct Candidate {
+    mode: str,
+    head: str,
+    target: str,
+    directory: str,
+}
+
+/// Python owns the temporary directory and passes a private index and object store.
+priv fn snapshot(request: Candidate) -> u8
+    needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Fs }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let mode = request.mode
+    let head = request.head
+    let target = request.target
+    let dir = request.directory
+    if !object_id(head) || !object_id(target) || !dir.starts_with("/") { return 2 }
+    if (std.sys.Env.var("GIT_INDEX_FILE") ?? "") != "$dir/index" ||
+        (std.sys.Env.var("GIT_OBJECT_DIRECTORY") ?? "") != "$dir/objects" ||
+        std.sys.Fs.exists("$dir/index")? { return 2 }
+    let tree = if mode == "merge" {
+        git(["rev-parse", "$head^{tree}"])?.trim()
+    } else {
+        if (mode != "staged" && mode != "worktree") || target != head { return 2 }
+        let _ = git(["read-tree", head.clone()])?
+        let _ = git(["-c", "apply.ignoreWhitespace=no", "apply", "--cached",
+                     "--whitespace=nowarn", "--", "$dir/patch"])?
+        git(["write-tree"])?.trim()
+    }
+    if !object_id(tree) { return 2 }
+    let changes = paths(git(["diff", "--no-renames", "--name-only", "-z", target.clone(), tree.clone(), "--"])?)
+    let result = Snapshot {
+        tree: tree.clone(),
+        changes: changes.clone(),
+        manifest_dirs: manifest_dirs(changes),
+    }
+    std.sys.Stdio.write_out(std.json.encode(result))?
+    0
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() == 5 && args[0] == "snapshot" {
+            return snapshot(Candidate {
+                mode: args[1].clone(),
+                head: args[2].clone(),
+                target: args[3].clone(),
+                directory: args[4].clone(),
+            })?
+        }
+        if args.len() == 1 && args[0] == "partition" {
+            let text = std.sys.Stdio.read_all_bytes(16777216)?.to_str()?
+            let request = std.json.decode<BatchRequest>(text)?
+            let ends = partition(request.budget, request.sizes)
+            std.sys.Stdio.write_out(std.json.encode(ends))?
+            return 0
+        }
+        std.sys.Stdio.eprintln("Expected snapshot MODE HEAD TARGET DIRECTORY or partition")
+        2
+    }
+}

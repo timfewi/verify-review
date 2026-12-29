@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.3",
+  "name": "verify-review",
+  "version": "2.0.0",
+  "description": "Plan a staged Git review in a trusted repository and optionally share a confirmed patch with Claude Desktop.",
+  "author": {"name": "Verify Review"},
+  "server": {
+    "type": "python",
+    "entry_point": "scripts/server.py",
+    "mcp_config": {
+      "command": "python3",
+      "args": ["-I", "-B", "${__dirname}/scripts/server.py"],
+      "env": {
+        "VERIFY_REVIEW_ROOT": "${user_config.repository}",
+        "VERIFY_REVIEW_SHARE": "${user_config.share_patch}"
+      },
+      "platform_overrides": {
+        "win32": {"command": "py", "args": ["-3", "-I", "-B", "${__dirname}/scripts/server.py"]}
+      }
+    }
+  },
+  "user_config": {
+    "repository": {
+      "type": "directory",
+      "title": "Trusted Git repository",
+      "description": "Only this repository root is accessible. The plan includes staged file names and a digest.",
+      "required": true
+    },
+    "share_patch": {
+      "type": "boolean",
+      "title": "Allow sharing staged code with this chat",
+      "description": "Adds a tool that returns staged code and deletions. Enable only for approved repositories and inspect changes locally first.",
+      "default": false,
+      "required": false
+    }
+  }
+}
