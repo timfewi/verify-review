@@ -118,7 +118,7 @@ def dispatch(message, root, share):
         result = {
             "protocolVersion": version if version in VERSIONS else VERSIONS[0],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "verify-review", "version": "2.0.0"},
+            "serverInfo": {"name": "verify-review", "version": "2.0.1"},
         }
     elif method == "ping":
         result = {}

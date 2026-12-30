@@ -832,6 +832,244 @@ class Review(unittest.TestCase):
                 v.CONFIG_PATH.write_text(config)
                 v.load_config("codex")
 
+    def pin(self, digit, path="vendor/library"):
+        commit = digit * 40
+        v.git("update-index", "--add", "--cacheinfo", f"160000,{commit},{path}")
+        Path(path).mkdir(parents=True, exist_ok=True)
+        return commit
+
+    def pins(self, payload):
+        listed = json.loads(payload)["unreviewed_submodules"]
+        self.assertIn("not reviewed", listed["coverage"])
+        return listed["pins"]
+
+    def test_unchanged_submodule_is_listed(self):
+        commit = self.pin("1")
+        v.git("commit", "-qm", "Pin")
+        v.git("branch", "-f", "target")
+        self.file.write_text("staged\n")
+        v.git("add", self.file)
+        expected = {"vendor/library": {"before": commit, "after": commit}}
+        for base, worktree in [(None, False), (None, True), ("target", False)]:
+            if base:
+                v.git("commit", "-qm", "Candidate")
+            for name in ("claude", "native"):
+                reviewer = v.load_config("codex", name)
+                payload = v.snapshot("goal", base, reviewer, worktree)
+                self.assertEqual("snapshot" in json.loads(payload), name == "native")
+                self.assertEqual(self.pins(payload), expected)
+                with patch.object(v, "CORE", Path("absent")):
+                    self.assertEqual(
+                        payload, v.snapshot("goal", base, reviewer, worktree)
+                    )
+                accepted = {"submodules": ["vendor/library"]}
+                self.assertEqual(
+                    payload, v.snapshot("goal", base, reviewer, worktree, **accepted)
+                )
+
+    def test_result_reports_unchanged_submodule(self):
+        commit = self.pin("1")
+        v.git("commit", "-qm", "Pin")
+        self.file.write_text("staged\n")
+        v.git("add", self.file)
+        payload = v.snapshot("goal", None, v.load_config("codex"))
+        args = ["verify.py", "--author", "codex", "--goal", "goal", "--send"]
+        args.append(hashlib.sha256(payload).hexdigest())
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", args),
+            patch.object(v, "ask", return_value=PASS),
+            contextlib.redirect_stdout(output),
+        ):
+            self.assertEqual(v.main(), 0)
+        listed = json.loads(output.getvalue())["unreviewed_submodules"]
+        self.assertIn("not reviewed", listed["coverage"])
+        self.assertEqual(listed["pins"]["vendor/library"]["after"], commit)
+
+    def test_changed_submodule_needs_consent(self):
+        for path in ("vendor/library", "vendor/tab\tname", 'vendor/\u00fc "x" \\y'):
+            before = None
+            for digit in ("1", "2", None):
+                if digit:
+                    after = self.pin(digit, path)
+                else:
+                    after = None
+                    v.git("update-index", "--force-remove", path)
+                for name in ("claude", "native"):
+                    reviewer = v.load_config("codex", name)
+                    with self.subTest(path=path, after=after, reviewer=name):
+                        with self.assertRaisesRegex(ValueError, "--submodule PATH"):
+                            v.snapshot("goal", None, reviewer)
+                        with self.assertRaisesRegex(ValueError, "--submodule PATH"):
+                            v.snapshot("goal", None, reviewer, submodules=["other"])
+                        accepted = {"submodules": [path]}
+                        payload = v.snapshot("goal", None, reviewer, **accepted)
+                        self.assertEqual(
+                            self.pins(payload),
+                            {path: {"before": before, "after": after}},
+                        )
+                        with patch.object(v, "CORE", Path("absent")):
+                            self.assertEqual(
+                                payload, v.snapshot("goal", None, reviewer, **accepted)
+                            )
+                v.git("commit", "-qm", "Pin")
+                before = after
+
+    def test_ignore_settings_cannot_hide_a_pin(self):
+        path = "vendor/library"
+        Path(".gitmodules").write_text(
+            f'[submodule "x"]\n\tpath = {path}\n\turl = ./x\n\tignore = all\n'
+        )
+        v.git("add", ".gitmodules")
+        self.pin("1")
+        v.git("commit", "-qm", "Pin")
+        v.git("branch", "-f", "target")
+        v.git("config", "diff.ignoreSubmodules", "all")
+        after = self.pin("2")
+        accepted = {"submodules": [path]}
+        for base in (None, "target"):
+            if base:
+                v.git("commit", "-qm", "Candidate")
+            for name in ("claude", "native"):
+                reviewer = v.load_config("codex", name)
+                with self.subTest(base=base, reviewer=name):
+                    with self.assertRaisesRegex(ValueError, "--submodule PATH"):
+                        v.snapshot("goal", base, reviewer)
+                    payload = v.snapshot("goal", base, reviewer, **accepted)
+                    self.assertEqual(self.pins(payload)[path]["after"], after)
+                    with contextlib.redirect_stdout(io.StringIO()) as output:
+                        self.assertEqual(v.show_plan(payload, reviewer), 0)
+                    self.assertIn(f'   "{path}"', output.getvalue())
+                    with patch.object(v, "CORE", Path("absent")):
+                        self.assertEqual(
+                            payload, v.snapshot("goal", base, reviewer, **accepted)
+                        )
+
+    def test_submodule_consent_is_exact(self):
+        self.pin("1")
+        self.pin("2", "vendor/other module")
+        reviewer = v.load_config("codex")
+        with self.assertRaisesRegex(ValueError, "vendor/other module"):
+            v.snapshot("goal", None, reviewer, submodules=["vendor/library"])
+        with self.assertRaisesRegex(ValueError, "Not a submodule: check.py"):
+            v.snapshot(
+                "goal",
+                None,
+                reviewer,
+                submodules=["vendor/library", "vendor/other module", "check.py"],
+            )
+
+    def test_file_and_submodule_replace_each_other(self):
+        commit = "1" * 40
+        Path("other.txt").write_text("other\n" * 200)
+        v.git("add", "other.txt")
+        for before, after in ((None, commit), (commit, None)):
+            v.git("update-index", "--force-remove", "check.py")
+            if after:
+                self.file.unlink()
+                self.pin("1", "check.py")
+            else:
+                self.file.rmdir()
+                self.file.write_text("file again\n")
+                v.git("add", "check.py")
+                Path("other.txt").write_text("changed\n" * 200)
+                v.git("add", "other.txt")
+            for name in ("claude", "native"):
+                reviewer = v.load_config("codex", name)
+                with self.subTest(after=after, reviewer=name):
+                    with self.assertRaisesRegex(ValueError, "--submodule PATH"):
+                        v.snapshot("goal", None, reviewer)
+                    accepted = {"submodules": ["check.py"], "split": True}
+                    payload = v.snapshot("goal", None, reviewer, **accepted)
+                    self.assertEqual(
+                        self.pins(payload),
+                        {"check.py": {"before": before, "after": after}},
+                    )
+                    with patch.object(v, "MAX_PACKET", len(payload) - 1):
+                        payload = v.snapshot("goal", None, reviewer, **accepted)
+                        first, second = v.packets(payload)
+                        self.assertEqual(first["patch"].count("diff --git"), 2)
+                        self.assertIn("Subproject commit " + commit, first["patch"])
+                        self.assertNotIn("other.txt", first["patch"])
+                        self.assertIn("other.txt", second["patch"])
+                        with contextlib.redirect_stdout(io.StringIO()) as output:
+                            self.assertEqual(v.show_plan(payload, reviewer), 0)
+                    self.assertEqual(output.getvalue().count('   "check.py"'), 1)
+            v.git("commit", "-qm", "Replace")
+
+    def test_submodule_text_in_a_file_is_no_pin(self):
+        self.file.write_text("Subproject commit " + "1" * 40 + "\n")
+        v.git("add", self.file)
+        self.assertEqual(v.submodule_changes(v.candidate_input(None, False)[2]), {})
+
+    def checkout(self, name):
+        """Pin a real repository so that its working tree can be modified."""
+        library = Path(name)
+        library.mkdir(parents=True)
+        for args in (
+            ["init", "-q"],
+            ["config", "user.name", "Fixture"],
+            ["config", "user.email", "fixture@example.com"],
+        ):
+            v.git("-C", name, *args)
+        (library / "code").write_text("first")
+        v.git("-C", name, "add", "code")
+        v.git("-C", name, "commit", "-qm", "Initial")
+        v.git("-c", "advice.addEmbeddedRepo=false", "add", name)
+        v.git("commit", "-qm", "Pin")
+        return library / "code"
+
+    def test_modified_submodule_contents_are_refused(self):
+        reviewer = v.load_config("codex")
+        for name in ("vendor/library", "vendor/tab\tname"):
+            with self.subTest(name=name):
+                code = self.checkout(name)
+                v.snapshot("goal", None, reviewer, True)
+                code.write_text("second")
+                with self.assertRaisesRegex(ValueError, "inside submodule vendor/"):
+                    v.snapshot("goal", None, reviewer, True, submodules=[name])
+                v.git("-C", name, "checkout", "-q", "code")
+
+    @unittest.skipUnless(sys.platform == "linux", "Path bytes")
+    def test_submodule_path_without_utf8(self):
+        v.git("config", "core.quotePath", "false")
+        path = os.fsdecode(b"vendor/\xff")
+        commit = self.pin("1", path)
+        accepted = {"submodules": [path]}
+        for name in ("claude", "native"):
+            payload = v.snapshot("goal", None, v.load_config("codex", name), **accepted)
+            self.assertEqual(
+                self.pins(payload), {path: {"before": None, "after": commit}}
+            )
+            if name == "native":
+                self.assertEqual(
+                    json.loads(payload)["snapshot"]["changed_files"],
+                    ["check.py", path],
+                )
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(v.show_plan(payload, v.load_config("codex", name)), 0)
+            self.assertIn(json.dumps(path), output.getvalue())
+        v.git("commit", "-qm", "Pin")
+        self.file.write_text("staged\n")
+        v.git("add", self.file)
+        for name in ("claude", "native"):
+            payload = v.snapshot("goal", None, v.load_config("codex", name))
+            self.assertEqual(
+                self.pins(payload), {path: {"before": commit, "after": commit}}
+            )
+
+    def test_checks_run_beside_an_absent_submodule(self):
+        self.pin("1")
+        with v.candidate_tree(
+            json.loads(
+                v.snapshot("goal", None, self.reviewer, submodules=["vendor/library"])
+            )
+        ) as (directory, env, entries, _result):
+            workspace = directory / "candidate"
+            v.materialize(workspace, entries, env)
+            self.assertTrue((workspace / "check.py").is_file())
+            self.assertFalse((workspace / "vendor").exists())
+
     def test_portable_tree_and_patterns(self):
         for name in (
             "pom.xml",

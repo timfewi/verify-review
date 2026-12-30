@@ -64,7 +64,7 @@ By default no local commands run before review. Run builds and project tests sep
 
 ## Candidate snapshots
 
-With `--snapshot`, `--context`, `--reviewer native` or `[snapshot].enabled = true`, the helper reconstructs the staged or tracked working-tree patch in a disposable Git index. Merge reviews use the exact HEAD tree. Snapshot checks see a temporary copy of tracked files, without .git, untracked dependencies or build caches. Projects requiring Git history may fail. Submodules and escaping links are unsupported. Temporary files are cleaned up after use.
+With `--snapshot`, `--context`, `--reviewer native` or `[snapshot].enabled = true`, the helper reconstructs the staged or tracked working-tree patch in a disposable Git index. Merge reviews use the exact HEAD tree. Snapshot checks see a temporary copy of tracked files, without .git, untracked dependencies or build caches. Projects requiring Git history may fail. Escaping links are unsupported. Submodules appear as pinned commits, and their directories stay empty or absent in these copies. Array checks run in the source checkout and can see their files. Temporary files are cleaned up after use.
 
 A snapshot check can specify a repository-relative `receipt` for a local baseline. The parent directory must exist in the candidate. A tracked receipt takes precedence. Otherwise the helper temporarily copies the existing local file for that check and removes the copy afterwards. Missing or unsafe receipts block sending. Never generate a fresh baseline inside the snapshot.
 
@@ -86,6 +86,15 @@ python3 -I "$review" --author claude --base origin/main --split \
   --goal "Reject negative counts while preserving zero" \
   --criterion "Zero succeeds without updating the total" \
   --context src/counter.py:1-20
+```
+
+## Submodules
+
+Unchanged submodules need no option. The packet lists their pinned commits. A new, moved or removed pin blocks the review until you add `--submodule PATH` for it. The review then covers the pin and its use, never the code behind it. Inspect the commit range in the submodule's own repository first and report whether that happened. The packet and the result list every pin under `unreviewed_submodules`, also unchanged ones. With `--worktree`, a submodule that Git reports as modified blocks the review until you commit or discard its changes. This is no cleanliness check: Git can hide changes behind index flags, ignore settings or a removed pin.
+
+```sh
+git -C vendor/library log --oneline OLD..NEW
+python3 -I "$review" --author claude --goal "Update library" --submodule vendor/library
 ```
 
 ## Review workflow
