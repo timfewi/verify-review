@@ -63,6 +63,9 @@ counterexamples to the requested behavior. Skip unrelated style feedback.
 Required checks are sent only after successful execution. The check details
 identify the check name and workspace. Exit codes
 do not establish full coverage. Dependency IDs identify files, not their contents.
+Submodule entries identify pinned commits. Their contents are absent from the
+packet and were not reviewed, even if a check could read them. Judge the pin and its use in this repository,
+state in reasoning that the contents were not reviewed and never vouch for them.
 For a numbered part, review all included files, including tests. Use the
 shared file list for orientation. Never imply that you saw another part.
 If essential cross-file evidence is missing, return incomplete.
@@ -956,7 +959,16 @@ def parse(raw):
 
 def git(*args):
     return sp.check_output(
-        ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", *args], timeout=15
+        [
+            "git",
+            "--no-optional-locks",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.quotePath=true",
+            *args,
+        ],
+        timeout=15,
     )
 
 
@@ -992,6 +1004,8 @@ def tree_git(env, *args, data=None):
             "-c",
             "core.fsmonitor=false",
             "-c",
+            "core.quotePath=true",
+            "-c",
             "core.hooksPath=/dev/null",
             *args,
         ],
@@ -1018,10 +1032,23 @@ def portable_tree(packet, env):
             data=packet["patch"].encode(),
         )
         tree = tree_git(env, "write-tree").decode().strip()
+    return {"tree": tree}
+
+
+def changed_paths(packet, tree, env):
+    """List every changed path losslessly, including pins that Git is told to ignore."""
     names = tree_git(
-        env, "diff", "--no-renames", "--name-only", "-z", packet["target"], tree, "--"
+        env,
+        "diff",
+        "--ignore-submodules=none",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        packet["target"],
+        tree,
+        "--",
     )
-    changes = names.decode().split(chr(0))[:-1]
+    changes = os.fsdecode(names).split(chr(0))[:-1]
     dirs = {""}
     for path in changes:
         while "/" in path:
@@ -1029,7 +1056,7 @@ def portable_tree(packet, env):
             if path + "/" in dirs:
                 break
             dirs.add(path + "/")
-    return {"tree": tree, "changes": changes, "manifest_dirs": sorted(dirs)}
+    return {"changes": changes, "manifest_dirs": sorted(dirs)}
 
 
 @contextlib.contextmanager
@@ -1075,6 +1102,7 @@ def candidate_tree(packet):
             and tree != git("rev-parse", packet["head"] + "^{tree}").decode().strip()
         ):
             raise ValueError("Unexpected merge tree")
+        result = {"tree": tree, **changed_paths(packet, tree, env)}
         rebuilt = tree_git(
             env,
             "diff",
@@ -1087,6 +1115,8 @@ def candidate_tree(packet):
             "--no-relative",
             "--full-index",
             "-U12",
+            "--ignore-submodules=none",
+            "--submodule=short",
             packet["target"],
             tree,
             "--",
@@ -1094,18 +1124,28 @@ def candidate_tree(packet):
         if rebuilt != packet["patch"].encode():
             raise ValueError("Snapshot does not reproduce the reviewed patch")
         entries = {}
+        submodules = {}
         for record in tree_git(env, "ls-tree", "-rz", tree).split(b"\0"):
             if not record:
                 continue
-            meta, path = record.decode().split("\t", 1)
+            meta, path = os.fsdecode(record).split("\t", 1)
             mode, kind, oid = meta.split()
-            if kind != "blob" or mode not in ("100644", "100755", "120000"):
+            pinned = kind == "commit" and mode == "160000"
+            if not pinned and (
+                kind != "blob" or mode not in ("100644", "100755", "120000")
+            ):
                 raise ValueError(f"Unsupported candidate entry: {path}")
             if Path(path).is_absolute() or {".git", ".."}.intersection(
                 Path(path).parts
             ):
                 raise ValueError("Unsafe candidate path")
-            entries[path] = (mode, oid)
+            if pinned:
+                submodules[path] = oid
+            else:
+                entries[path] = (mode, oid)
+        pins = packet.get("unreviewed_submodules", {}).get("pins", {})
+        if submodules != {k: p["after"] for k, p in pins.items() if p["after"]}:
+            raise ValueError("Snapshot does not match the listed submodules")
         yield directory, env, entries, result
 
 
@@ -1295,6 +1335,82 @@ def candidate_input(base, worktree):
     return head, target, patch
 
 
+def patch_path(name):
+    """Decode a path from a patch header, including Git's C-style quoting."""
+    if name.startswith('"'):
+        codes = {b"a": 7, b"b": 8, b"t": 9, b"n": 10, b"v": 11, b"f": 12, b"r": 13}
+
+        def decode(match):
+            code = match[1]
+            return (
+                bytes([codes[code] if code in codes else int(code, 8)])
+                if (code in codes or code.isdigit())
+                else code
+            )
+
+        raw = name[1:-1].encode()
+        name = os.fsdecode(re.sub(rb'\\([abtnvfr"\\]|[0-7]{3})', decode, raw))
+    return None if name == "/dev/null" else name[2:]
+
+
+def submodule_changes(patch):
+    """Read changed pins from the section headers and bodies of a short submodule diff."""
+    changes = {}
+    for section in re.split(r"(?m)(?=^diff --git )", patch):
+        header, _, body = section.partition("\n@@ ")
+        pinned = re.search(
+            r"(?m)^(?:index \S+|new file mode|deleted file mode) 160000$", header
+        )
+        # Git omits the index line if only the contents of a submodule are modified.
+        modified = "\n--- " in header and "\nindex " not in header
+        if not pinned and not modified:
+            continue
+        headers = re.findall(r"(?m)^(?:---|\+\+\+) (.+?)\t?$", header)
+        names = {patch_path(name) for name in headers} - {None}
+        if len(names) != 1:
+            raise ValueError("Unreadable submodule path in the patch")
+        name = names.pop()
+        pins = {}
+        for sign, commit in re.findall(r"(?m)^([+-])Subproject commit (.*)$", body):
+            if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", commit):
+                raise ValueError(
+                    f"Commit or discard the changes inside submodule {name} first"
+                )
+            pins[sign] = commit
+        if not pins:
+            raise ValueError(f"Unreadable submodule change: {name}")
+        changes[name] = {"before": pins.get("-"), "after": pins.get("+")}
+    return changes
+
+
+def candidate_pins(target, changes):
+    """Apply the changed pins to those of the target. Removed pins stay listed."""
+    pins = {}
+    for record in git("ls-tree", "-rz", target).split(b"\0"):
+        if record.startswith(b"160000 "):
+            meta, path = os.fsdecode(record).split("\t", 1)
+            commit = meta.split()[2]
+            pins[path] = {"before": commit, "after": commit}
+    return dict(sorted({**pins, **changes}.items()))
+
+
+def confirm_submodules(target, patch, confirmed):
+    """A changed pin brings in code that the packet does not contain, so it needs consent."""
+    changes = submodule_changes(patch)
+    pins = candidate_pins(target, changes)
+    missing = sorted(set(changes) - set(confirmed))
+    if missing:
+        raise ValueError(
+            "Submodule change without its contents: "
+            + ", ".join(missing)
+            + ". Review the new commits separately, then add --submodule PATH for each"
+        )
+    unknown = sorted(set(confirmed) - set(pins))
+    if unknown:
+        raise ValueError("Not a submodule: " + ", ".join(unknown))
+    return pins
+
+
 def snapshot(
     goal,
     base,
@@ -1306,14 +1422,12 @@ def snapshot(
     verify=False,
     split=False,
     source=None,
+    submodules=(),
 ):
     head, target, patch = source or candidate_input(base, worktree)
-    if (
-        not patch
-        or not goal.strip()
-        or re.search(r"^[+-]Subproject commit ", patch, re.MULTILINE)
-    ):
-        raise ValueError("Missing goal, empty patch or submodule change")
+    if not patch or not goal.strip():
+        raise ValueError("Missing goal or empty patch")
+    pins = confirm_submodules(target, patch, submodules)
     packet = {
         "goal": goal,
         "acceptance_criteria": list(criteria),
@@ -1329,6 +1443,11 @@ def snapshot(
         "head": head,
         "patch": patch,
     }
+    if pins:
+        packet["unreviewed_submodules"] = {
+            "coverage": "Pinned commits only. Submodule contents were not reviewed.",
+            "pins": pins,
+        }
     if reviewer.command:
         packet["adapter_sha256"] = hashlib.sha256(
             json.dumps(reviewer.command).encode()
@@ -1646,9 +1765,10 @@ def show_plan(payload, reviewer):
             "staged": ["--cached", packet["head"]],
             "worktree": [packet["head"]],
         }
-        names = (
+        names = os.fsdecode(
             git(
                 "diff",
+                "--ignore-submodules=none",
                 "--no-renames",
                 "--no-relative",
                 "--name-only",
@@ -1656,8 +1776,11 @@ def show_plan(payload, reviewer):
                 *revisions[mode],
                 "--",
             )
-            .decode()
-            .split("\0")[:-1]
+        ).split("\0")[:-1]
+    for path, pin in packet.get("unreviewed_submodules", {}).get("pins", {}).items():
+        change = "unchanged" if pin["before"] == pin["after"] else "changed"
+        print(
+            f"Submodule contents not included: {json.dumps(path)} ({change}) {pin['before']} -> {pin['after']}"
         )
     pos = 0
     for i, part in enumerate(parts, 1):
@@ -1743,7 +1866,7 @@ def main():
 Use the implementer as --author. Untracked files are excluded.
 Preview exits 2. A successful plan or diagnostic exits 0 without approving code.""",
     )
-    parser.add_argument("--version", action="version", version="verify-review 2.0.0")
+    parser.add_argument("--version", action="version", version="verify-review 2.0.1")
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
         "--list-reviewers",
@@ -1789,6 +1912,13 @@ Preview exits 2. A successful plan or diagnostic exits 0 without approving code.
         help="Candidate path or path:START-END",
     )
     parser.add_argument(
+        "--submodule",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Accept a changed submodule pin whose contents this review does not cover",
+    )
+    parser.add_argument(
         "--author",
         metavar="NAME",
         help="Agent that implemented the change (any agent ID)",
@@ -1828,6 +1958,7 @@ Preview exits 2. A successful plan or diagnostic exits 0 without approving code.
             args.goal is not None
             or args.criterion
             or args.context
+            or args.submodule
             or args.worktree
             or args.base is not None
             or args.split
@@ -1860,6 +1991,7 @@ Preview exits 2. A successful plan or diagnostic exits 0 without approving code.
         verify=confirmed if reviewer.checks else None,
         source=original,
         split=args.split,
+        submodules=args.submodule,
     )
 
     def capture():
@@ -1911,6 +2043,7 @@ Preview exits 2. A successful plan or diagnostic exits 0 without approving code.
                 "requested_model": reviewer.model,
                 "passed_checks": packet.get("snapshot", {}).get("required_checks", []),
                 "effort": reviewer.effort,
+                "unreviewed_submodules": packet.get("unreviewed_submodules", {}),
                 "review": report,
             },
             indent=2,
