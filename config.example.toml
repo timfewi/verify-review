@@ -65,7 +65,8 @@ collect = true
 
 [sangulum]
 enabled = false
-binary = "sangulum"
+# The Engine, whose program was called sangulum before its version 0.1.1.
+binary = "sangulum-engine"
 backend = "directory"
 merge_only = true
 idle_seconds = 45

@@ -379,6 +379,20 @@ class Review(unittest.TestCase):
             ask.assert_not_called()
 
     @unittest.skipUnless(sys.version_info >= (3, 11), "TOML support")
+    def test_engine_is_not_confused_with_sangulum_build(self):
+        v.CONFIG_PATH.write_text("[sangulum]\nenabled=true\n")
+        installed = {"sangulum": "/bin/sangulum"}
+        with (
+            patch.object(v.shutil, "which", side_effect=lambda name, **_: installed.get(name)),
+            patch.object(v, "bundled_tool", side_effect=lambda name: f"/tools/{name}"),
+        ):
+            self.assertEqual(
+                v.load_config("codex").sangulum["binary"], "/tools/sangulum-engine"
+            )
+            installed["sangulum-engine"] = "/bin/sangulum-engine"
+            self.assertEqual(v.load_config("codex").sangulum["binary"], "sangulum-engine")
+
+    @unittest.skipUnless(sys.version_info >= (3, 11), "TOML support")
     def test_merge_uses_confirmed_commit(self):
         marker = Path("docs/ENTRY.md")
         marker.parent.mkdir()

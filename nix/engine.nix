@@ -16,11 +16,11 @@ pkgs.stdenvNoCC.mkDerivation {
   buildPhase = ''
     export HOME="$TMPDIR/home"
     mkdir -p "$HOME"
-    blood --frozen build -o sangulum
+    blood --frozen build -o sangulum-engine
   '';
   installPhase = ''
-    install -Dm755 sangulum "$out/bin/sangulum"
-    wrapProgram "$out/bin/sangulum" \
+    install -Dm755 sangulum-engine "$out/bin/sangulum-engine"
+    wrapProgram "$out/bin/sangulum-engine" \
       --prefix PATH : "$SANGULUM_BLOOD_V1_PATH" \
       --suffix PATH : ${
         pkgs.lib.makeBinPath [
@@ -34,6 +34,6 @@ pkgs.stdenvNoCC.mkDerivation {
   '';
   doInstallCheck = true;
   installCheckPhase = ''
-    "$out/bin/sangulum" capabilities --json
+    "$out/bin/sangulum-engine" capabilities --json
   '';
 }
