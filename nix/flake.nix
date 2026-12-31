@@ -3,7 +3,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/d5cc6833999746cffdfe0598f7bc801a57b887a9";
     engine = {
-      url = "git+https://github.com/timfewi/sangulum-engine.git?ref=main&rev=8b62c2d04e2c8c23394c741b7170b4711cfcb4c6";
+      url = "git+https://github.com/timfewi/sangulum.engine.git?ref=main&rev=b33440d5d523e9c45aaf7248eaa0d0478ec4ece3";
       flake = false;
     };
   };
@@ -19,9 +19,7 @@
       pkgs = nixpkgs.legacyPackages.${system};
       toolchain = import ./blood.nix { inherit pkgs; };
       sangulum = import ./engine.nix {
-        inherit pkgs;
-        # Match package.blood in the locked engine revision.
-        toolchain = import ./blood.nix { inherit pkgs; version = "0.0.25"; };
+        inherit pkgs toolchain;
         source = engine;
       };
       localTools = [

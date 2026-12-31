@@ -1,10 +1,7 @@
-# The review core and the pinned Sangulum source can require different compilers.
-{ pkgs, version ? "0.0.26" }:
+# The compiler of the review core and of the pinned Sangulum Engine. Both name it in their package.blood.
+{ pkgs }:
 let
-  hashes = {
-    "0.0.26" = "sha256-SNhVlUCDERKuNdVpnbmQ7sUXZWbu6OOsKVBf005iweY=";
-    "0.0.25" = "sha256-DF6Qh37aKhdFANvgLzezWwxedxp+YJGbPrQstRf9foQ=";
-  };
+  version = "0.0.26";
 in
 rec {
   blood = pkgs.stdenvNoCC.mkDerivation {
@@ -12,7 +9,7 @@ rec {
     inherit version;
     src = pkgs.fetchurl {
       url = "https://github.com/anomalyco/blood/releases/download/v${version}/blood-${version}-linux-x86_64.tar.gz";
-      hash = hashes.${version};
+      hash = "sha256-SNhVlUCDERKuNdVpnbmQ7sUXZWbu6OOsKVBf005iweY=";
     };
     nativeBuildInputs = [ pkgs.autoPatchelfHook ];
     buildInputs = [ pkgs.stdenv.cc.cc.lib ];

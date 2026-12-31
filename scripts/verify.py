@@ -39,7 +39,7 @@ DEFAULTS = {
     },
     "sangulum": {
         "enabled": False,
-        "binary": "sangulum",
+        "binary": "sangulum-engine",
         "backend": "directory",
         "merge_only": True,
         "idle_seconds": 45,
@@ -270,8 +270,9 @@ def load_config(implementer, requested=None, *, config=None):
         tools["claude_cli"] = f"/etc/profiles/per-user/{Path.home().name}/bin/claude"
     if execution["runner"] == "systemd-run" and not shutil.which("systemd-run"):
         execution["runner"] = bundled_tool("systemd-run") or "systemd-run"
-    if sangulum["binary"] == "sangulum" and not shutil.which("sangulum"):
-        sangulum["binary"] = bundled_tool("sangulum") or "sangulum"
+    program = DEFAULTS["sangulum"]["binary"]
+    if sangulum["binary"] == program and not shutil.which(program):
+        sangulum["binary"] = bundled_tool(program) or program
     if tools["bubblewrap"] is None and provider == "codex":
         tools["bubblewrap"] = bundled_tool("bwrap")
         if not tools["bubblewrap"]:
@@ -1638,7 +1639,7 @@ def doctor(implementer, requested=None):
                 require(
                     "Sangulum for merge checks",
                     reviewer.sangulum["binary"],
-                    "Check sangulum.binary.",
+                    "Check sangulum.binary. It names sangulum-engine, not Sangulum Build.",
                 )
         print(f"Reviewer {reviewer.provider} ({reviewer.model}, {reviewer.effort})")
         if reviewer.backend == "handoff":
@@ -1825,7 +1826,7 @@ def show_plan(payload, reviewer):
         ):
             errors.append(f"Missing {check['receipt']}. Verify the local baseline.")
         if engine and not shutil.which(reviewer.sangulum["binary"]):
-            errors.append("Missing Sangulum. Check sangulum.binary.")
+            errors.append("Missing Sangulum Engine. Check sangulum.binary.")
     print("Planned checks:", ", ".join(planned) or "none")
     for error in errors:
         print("[BLOCKED]", error)
@@ -1866,7 +1867,7 @@ def main():
 Use the implementer as --author. Untracked files are excluded.
 Preview exits 2. A successful plan or diagnostic exits 0 without approving code.""",
     )
-    parser.add_argument("--version", action="version", version="verify-review 2.0.1")
+    parser.add_argument("--version", action="version", version="verify-review 2.0.2")
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
         "--list-reviewers",

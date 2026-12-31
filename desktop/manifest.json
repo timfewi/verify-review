@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "verify-review",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Plan a staged Git review in a trusted repository and optionally share a confirmed patch with Claude Desktop.",
   "author": {"name": "Verify Review"},
   "server": {
