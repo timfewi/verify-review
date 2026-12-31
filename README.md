@@ -2,30 +2,9 @@
 
 Request an independent review of a Git change. Choose the reviewer per request. By default, Codex implementations go to Claude and Claude implementations go to Codex. The reviewer receives the commit goal, criteria, revision metadata and patch. Optional snapshots add dependency file IDs and selected source excerpts.
 
-## Desktop installation
+## When to review
 
-Use Python 3.10+ and Git. From the trusted standalone source directory, run `python3 -I scripts/package_desktop.py`. Alternatively, extract `verify-review-desktop.zip` to a permanent directory and use that directory in place of `./build/desktop`. Keep the hidden marketplace folders.
-
-For [Codex](https://developers.openai.com/plugins/build/plugins), register and install the local plugin.
-
-```sh
-codex plugin marketplace add ./build/desktop
-codex plugin add verify-review@verify-review-local
-```
-
-For [Claude Code](https://code.claude.com/docs/en/plugins/install), including local Code sessions, run the following command.
-
-```sh
-claude plugin install verify-review --marketplace ./build/desktop
-```
-
-Start a fresh session and select the desktop-review skill. For example, ask it to review staged changes with a fresh native agent and explain the intended behavior. Native mode needs host delegation. It makes no separate provider call from the helper. An independent-provider policy still applies. The packaged helper reads `~/.config/verify-review/config.toml` outside the plugin cache. A trusted standalone V2 installation takes precedence when selected by the skill.
-
-### Claude Desktop chat
-
-Install `build/verify-review.mcpb` through the [desktop extension settings](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop). Select a trusted Git root with staged changes. Python and Git must be accessible to the app. Windows uses the Python launcher. The extension supports staged text changes only and ignores custom settings and commands.
-
-By default, `verify_review_plan` returns file names, part count and digest to the chat. The optional sharing switch enables `verify_review_packet`. Before enabling it, inspect staged code and deletions locally and confirm permission to share them. Any permitted caller with the latest plan digest can then fetch the code one part at a time. Disable sharing when finished. The chat extension makes no independent review claim and does not commit or merge.
+Request a review for substantial or risky changes, when the user asks or when the project requires one. Skip small, low-risk edits and rely on the project's tests. [SKILL.md](SKILL.md#when-to-review) defines both cases.
 
 ## Try it locally
 
@@ -46,7 +25,7 @@ Only a completed send with exit 0 means the reviewer passed the candidate. Exit 
 
 ## Native handoff
 
-For a review inside the host agent, keep the same author, goal and scope. Use `--reviewer native --split --readable`, inspect the preview, then replace `--readable` with `--handoff DIGEST`. The output contains review instructions and one or more packets. Both calls exit 2 because the host still needs to perform the review. The desktop skill requests a fresh read-only subagent per part. A native result is advisory. Use an independent provider when required.
+For a review inside the host agent, keep the same author, goal and scope. Use `--reviewer native --split --readable`, inspect the preview, then replace `--readable` with `--handoff DIGEST`. The output contains review instructions and one or more packets. Both calls exit 2 because the host still needs to perform the review. The host agent requests a fresh read-only subagent per part. A native result is advisory. Use an independent provider when required.
 
 ## Choose the agent
 

@@ -21,12 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
-# Plugin installations are cached by version and replaced during updates.
-CONFIG_PATH = (
-    Path("~/.config/verify-review/config.toml")
-    if (SKILL_DIR / "WORKFLOW.md").is_file()
-    else SKILL_DIR / "config.toml"
-)
+CONFIG_PATH = SKILL_DIR / "config.toml"
 TOOL_BIN = SKILL_DIR / "build/tools/bin"
 REVIEWERS = {"codex": "claude", "claude": "codex"}
 SNAPSHOT = {"enabled": False, "context_bytes": 16000, "manifest_patterns": []}
@@ -1867,7 +1862,7 @@ def main():
 Use the implementer as --author. Untracked files are excluded.
 Preview exits 2. A successful plan or diagnostic exits 0 without approving code.""",
     )
-    parser.add_argument("--version", action="version", version="verify-review 2.0.2")
+    parser.add_argument("--version", action="version", version="verify-review 2.0.3")
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
         "--list-reviewers",
