@@ -3,7 +3,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/d5cc6833999746cffdfe0598f7bc801a57b887a9";
     engine = {
-      url = "git+https://github.com/timfewi/sangulum.engine.git?ref=main&rev=b33440d5d523e9c45aaf7248eaa0d0478ec4ece3";
+      url = "git+https://github.com/timfewi/sangulum.engine.git?ref=main&rev=7214cb32f0c319319dd31c8f5b7d5455c6a6830b";
       flake = false;
     };
   };
