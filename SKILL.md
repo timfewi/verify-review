@@ -52,9 +52,9 @@ Request a fresh, read-only host agent per packet with no inherited conversation 
 
 ## Optional Blood build
 
-The optional Blood 0.0.26 build is unverified for this release. The portable Git path has passed the test suite without a Blood binary.
+The optional Blood 0.0.30 build is unverified for this release. The portable Git path has passed the test suite without a Blood binary.
 
-Use the Blood version in `package.blood` (0.0.26) and Clang 16 or newer. From the trusted skill directory, build after cloning or updating the Blood sources. The build directory is ignored by Git.
+Use the Blood version in `package.blood` (0.0.30) and Clang 16 or newer. From the trusted skill directory, build after cloning or updating the Blood sources. The build directory is ignored by Git.
 
 ```sh
 export BLOOD_CC="$(command -v clang)"

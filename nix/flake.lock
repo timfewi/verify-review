@@ -3,17 +3,17 @@
     "engine": {
       "flake": false,
       "locked": {
-        "lastModified": 1798691756,
-        "narHash": "sha256-HD2Cs5tIjwJHRwxS2PWaLnE2YlaIGhbF3OFKAOpHUvg=",
+        "lastModified": 1798814358,
+        "narHash": "sha256-gsRxIkdURtlyp2fZGeCJjgoBzEJNDachz4zIkLZajis=",
         "ref": "main",
-        "rev": "b33440d5d523e9c45aaf7248eaa0d0478ec4ece3",
-        "revCount": 42,
+        "rev": "7214cb32f0c319319dd31c8f5b7d5455c6a6830b",
+        "revCount": 69,
         "type": "git",
         "url": "https://github.com/timfewi/sangulum.engine.git"
       },
       "original": {
         "ref": "main",
-        "rev": "b33440d5d523e9c45aaf7248eaa0d0478ec4ece3",
+        "rev": "7214cb32f0c319319dd31c8f5b7d5455c6a6830b",
         "type": "git",
         "url": "https://github.com/timfewi/sangulum.engine.git"
       }

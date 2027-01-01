@@ -65,7 +65,7 @@ To override the backend, models, effort or limits, copy [config.example.toml](co
 
 ## Optional snapshots
 
-The optional Blood 0.0.26 build is unverified for this release. The portable Git path has passed the test suite without a Blood binary.
+The optional Blood 0.0.30 build is unverified for this release. The portable Git path has passed the test suite without a Blood binary.
 
 Use `--snapshot` for one run or enable `[snapshot].enabled` in the private configuration. Context excerpts and native handoff enable snapshots automatically. Both portable Git and Blood rebuild the exact candidate and verify the patch. Git needs no separate compiler. To build the optional Blood helper on x86-64 Linux with Nix, run from this directory.
 

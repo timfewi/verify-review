@@ -1,7 +1,7 @@
 # The compiler of the review core and of the pinned Sangulum Engine. Both name it in their package.blood.
 { pkgs }:
 let
-  version = "0.0.26";
+  version = "0.0.30";
 in
 rec {
   blood = pkgs.stdenvNoCC.mkDerivation {
@@ -9,7 +9,7 @@ rec {
     inherit version;
     src = pkgs.fetchurl {
       url = "https://github.com/anomalyco/blood/releases/download/v${version}/blood-${version}-linux-x86_64.tar.gz";
-      hash = "sha256-SNhVlUCDERKuNdVpnbmQ7sUXZWbu6OOsKVBf005iweY=";
+      hash = "sha256-Y0cJpd89zqC2kirW1IxCbP6SmH8UV8ShPmeKtJFc8as=";
     };
     nativeBuildInputs = [ pkgs.autoPatchelfHook ];
     buildInputs = [ pkgs.stdenv.cc.cc.lib ];
