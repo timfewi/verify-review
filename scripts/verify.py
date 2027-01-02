@@ -1845,6 +1845,45 @@ def readable_preview(payload):
             print(json.dumps(line)[1:-1])
 
 
+REQUEST = {
+    "goal": str,
+    "author": str,
+    "reviewer": str,
+    "base": str,
+    "worktree": bool,
+    "split": bool,
+    "snapshot": bool,
+    "criterion": list,
+    "context": list,
+    "submodule": list,
+}
+
+
+def request_options(path):
+    """Translate a request file into the command line options it replaces."""
+
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("The request repeats a field")
+        return dict(pairs)
+
+    request = json.loads(Path(path).read_bytes(), object_pairs_hook=unique)
+    if not isinstance(request, dict) or not set(request) <= set(REQUEST):
+        raise ValueError(f"The request accepts only {', '.join(REQUEST)}")
+    options = []
+    for name, value in request.items():
+        if type(value) is not REQUEST[name]:
+            raise ValueError(f"Wrong type of {name} in the request")
+        if value is True:
+            options.append(f"--{name}")
+        elif value is not False:
+            values = value if isinstance(value, list) else [value]
+            if not all(isinstance(text, str) for text in values):
+                raise ValueError(f"{name} in the request needs a list of strings")
+            options += [f"--{name}={text}" for text in values]
+    return options
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Preview staged Git changes locally. Send only after inspecting the full preview.",
@@ -1858,11 +1897,12 @@ def main():
   %(prog)s --author codex --goal "Handle empty input" --plan
   %(prog)s --author codex --goal "Handle empty input" --readable
   %(prog)s --author claude --base origin/main --goal "Fix retry logic" --split
+  %(prog)s --request review.json --readable
 
 Use the implementer as --author. Untracked files are excluded.
 Preview exits 2. A successful plan or diagnostic exits 0 without approving code.""",
     )
-    parser.add_argument("--version", action="version", version="verify-review 2.0.3")
+    parser.add_argument("--version", action="version", version="verify-review 2.0.4")
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
         "--list-reviewers",
@@ -1893,6 +1933,11 @@ Preview exits 2. A successful plan or diagnostic exits 0 without approving code.
         "--split",
         action="store_true",
         help="Split oversized reviews at file boundaries",
+    )
+    parser.add_argument(
+        "--request",
+        metavar="FILE",
+        help="Read goal, criteria, context and candidate options from a JSON file",
     )
     parser.add_argument("--goal", help="Commit objective for a candidate review")
     parser.add_argument(
@@ -1938,6 +1983,12 @@ Preview exits 2. A successful plan or diagnostic exits 0 without approving code.
         "--send", metavar="SHA256", help="Send this preview to the reviewer"
     )
     args = parser.parse_args()
+    if args.request is not None:
+        if any(getattr(args, name) != parser.get_default(name) for name in REQUEST):
+            options = ", ".join(f"--{name}" for name in REQUEST)
+            parser.error(f"--request replaces {options}")
+        options = request_options(args.request)
+        args = parser.parse_args([*sys.argv[1:], *options])
     if args.list_reviewers:
         if len(sys.argv) != 2:
             parser.error("--list-reviewers takes no other options")
