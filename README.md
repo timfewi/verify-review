@@ -19,7 +19,7 @@ python3 -I "$review" --author codex --goal "Allow zero and reject negative count
 
 Use the actual implementer for `--author`. The diagnostic checks the selected reviewer setup. Planning and preview work locally even if the reviewer is unavailable. The plan shows file coverage, request sizes, exclusions and pending checks. Before the first commit, staged changes are compared with the empty Git tree. Untracked files are excluded. Use `--worktree` for tracked work in progress or `--base origin/main` for an integrated branch.
 
-A preview deliberately exits 2. Inspect **every part**, including deletions, for secrets and scope. Confirm permission to send the code to the selected reviewer. Only then repeat the same arguments, replacing `--readable` with `--send SHA256` using the printed digest. A changed candidate needs a new preview. Each request is limited to 250000 encoded bytes. Splitting keeps files intact.
+A preview deliberately exits 2. Inspect **every part**, including deletions, for secrets and scope. Confirm permission to send the code to the selected reviewer. Only then repeat the same arguments, replacing `--readable` with `--send SHA256` using the printed digest. For longer requests, put the arguments in a [request file](SKILL.md#focused-review) and pass `--request FILE` both times. A changed candidate needs a new preview. Each request is limited to 250000 encoded bytes. Splitting keeps files intact.
 
 Only a completed send with exit 0 means the reviewer passed the candidate. Exit 1 indicates findings. Any other result leaves the review incomplete. Run project tests separately. Review never grants permission to commit or merge.
 

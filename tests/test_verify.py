@@ -1175,6 +1175,71 @@ class Review(unittest.TestCase):
                 v.main()
             ask.assert_not_called()
 
+    def test_request_file_replaces_repeated_options(self):
+        request = {
+            "goal": "--personal goal",
+            "author": "claude",
+            "split": True,
+            "snapshot": False,
+            "criterion": ["Zero stays valid", "It's \"quoted\" $HOME"],
+            "context": ["check.py:1-2"],
+        }
+        path = Path("request.json")
+        path.write_text(json.dumps(request))
+        options = ["--goal=--personal goal", "--author", "claude", "--split"]
+        for text in request["criterion"]:
+            options += ["--criterion", text]
+        options += ["--context", "check.py:1-2"]
+        from_file = ["--request", str(path)]
+
+        def call(*arguments):
+            with (
+                patch("sys.argv", ["verify", *arguments]),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+                contextlib.redirect_stderr(io.StringIO()) as err,
+            ):
+                try:
+                    code = v.cli()
+                except SystemExit as error:
+                    code = error.code
+            return code, out.getvalue(), err.getvalue()
+
+        with patch.object(v, "review_parts", return_value=PASS) as review:
+            preview = call(*options)
+            self.assertEqual(preview, call(*from_file))
+            self.assertEqual(preview[0], 2)
+            digest = preview[1].split()[-1]
+            self.assertEqual(call(*from_file, "--send", digest)[0], 0)
+            review.assert_called_once()
+            defaults = {**request, "submodule": []}
+            del defaults["snapshot"]
+            path.write_text(json.dumps(defaults))
+            self.assertEqual(preview, call(*from_file))
+            path.write_text(json.dumps({**request, "goal": "Another goal"}))
+            code, _, problem = call(*from_file, "--send", digest)
+            self.assertEqual(code, 2)
+            self.assertIn("Preview mismatch", problem)
+            for extra in (["--goal", "x"], ["--split"], ["--context", "check.py"]):
+                code, out, problem = call(*from_file, *extra)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("--request replaces", problem)
+            for text in (
+                "[]",
+                '{"goal": "x", "goal": "y"}',
+                '{"goal": "x", "send": "0"}',
+                '{"goal": ["x"]}',
+                '{"goal": "x", "split": "yes"}',
+                '{"goal": "x", "criterion": "one"}',
+                '{"goal": "x", "criterion": [1]}',
+                '{"goal": "x", "worktree": true, "base": "target"}',
+            ):
+                with self.subTest(text):
+                    path.write_text(text)
+                    code, out, problem = call(*from_file)
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertRegex(problem, "request|not allowed with")
+            review.assert_called_once()
+
     def test_codex_never_needs_claude(self):
         reviewer = v.load_config("codex", "codex")
         reviewer.tools["bubblewrap"] = None

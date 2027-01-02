@@ -103,6 +103,25 @@ python3 -I "$review" --author claude --base origin/main --split \
   --context src/counter.py:1-20
 ```
 
+Keep longer requests in a JSON file outside Git instead of writing a wrapper script. Preview and send then name the same file, and the next round only needs an edit.
+
+```sh
+cat > "$request" <<'JSON'
+{
+  "author": "claude",
+  "base": "origin/main",
+  "split": true,
+  "goal": "Reject negative counts while preserving zero",
+  "criterion": ["Zero succeeds without updating the total"],
+  "context": ["src/counter.py:1-20"]
+}
+JSON
+python3 -I "$review" --request "$request" --readable
+python3 -I "$review" --request "$request" --send "$digest"
+```
+
+The fields are `goal`, `author`, `reviewer`, `base`, `worktree`, `split`, `snapshot`, `criterion`, `context` and `submodule`, named like their options. The file replaces these options on the command line. The digest covers the packet, not the file. An edit that changes the packet needs a new preview before anything is sent.
+
 ## Submodules
 
 Unchanged submodules need no option. The packet lists their pinned commits. A new, moved or removed pin blocks the review until you add `--submodule PATH` for it. The review then covers the pin and its use, never the code behind it. Inspect the commit range in the submodule's own repository first and report whether that happened. The packet and the result list every pin under `unreviewed_submodules`, also unchanged ones. With `--worktree`, a submodule that Git reports as modified blocks the review until you commit or discard its changes. This is no cleanliness check: Git can hide changes behind index flags, ignore settings or a removed pin.
